@@ -122,5 +122,5 @@ by themselves constitute production application monitoring.
 ## Open decisions
 
 - API hosting provider, production monitoring, and release mechanism.
-- Performance test baseline and thresholds after measurement.
+- CI performance baseline and any threshold adjustments after measurement.
 - Coverage threshold after the first tests establish a baseline.

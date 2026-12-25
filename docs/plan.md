@@ -42,8 +42,8 @@ separately below.
    configuration in `monitoring/` and `compose.yaml`. Measure a baseline
    before deciding thresholds. The isolated test and monitoring stack were
    verified locally, and a learning baseline is documented in
-   [testing.md](testing.md#performance-baselines). No latency threshold is
-   enforced.
+   [testing.md](testing.md#performance-baselines). Learning thresholds now
+   apply to p90, p95, and p99 request duration.
 7. [x] Add `.github/workflows/ci.yml` for dependency installation, tests, and
    the UI build. Keep longer load tests separate from routine CI. The workflow
    and downloadable test reports are configured and checked locally; GitHub
@@ -103,8 +103,8 @@ monitoring.
   Node.js, npm, and the Chromium browser.
 - Performance results vary by environment; do not choose arbitrary
   production targets.
-- Revisit ephemeral performance deployments in CI, including artifact export,
-  isolated ports and projects, and cleanup on self-hosted runners.
+- Verify the ephemeral performance job and artifact export on GitHub Actions;
+  revisit isolation and cleanup before using self-hosted runners.
 - Coverage thresholds are undecided; Playwright browser execution does not
   automatically contribute to Vitest coverage.
 - API hosting and production monitoring remain undecided. Do not deploy or

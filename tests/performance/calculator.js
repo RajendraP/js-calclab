@@ -23,8 +23,9 @@ export const options = {
   thresholds: {
     checks: ['rate==1'],
     http_req_failed: ['rate==0'],
+    http_req_duration: ['p(90)<15', 'p(95)<25', 'p(99)<35'],
   },
-  summaryTrendStats: ['avg', 'med', 'p(95)', 'p(99)', 'min', 'max'],
+  summaryTrendStats: ['avg', 'med', 'p(90)', 'p(95)', 'p(99)', 'min', 'max'],
 };
 
 function hasExpectedResult(response) {

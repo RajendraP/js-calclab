@@ -44,7 +44,7 @@ automatically select or load documents based on it.
 | Quality checks | ESLint, TypeScript `checkJs`, Prettier | Lint, type-check JavaScript, and validate formatting |
 | Coverage | Vitest V8 coverage | Measure application code exercised by tests |
 | Code analysis | SonarQube | Analyze source code and import coverage |
-| Performance tests | k6 | Generate API traffic and check correctness and HTTP failures; no latency threshold is enforced |
+| Performance tests | k6 | Generate API traffic and check correctness, HTTP failures, and latency |
 | Metrics | Prometheus | Store performance test and experimental API metrics |
 | Dashboards and alerts | Grafana, Alertmanager | Visualize metrics and try local alerts |
 | CI | GitHub Actions | Run checks on pushes and pull requests |
@@ -188,8 +188,9 @@ update it after unit and API tests pass. See the [API specification](docs/spec.m
 ## Performance and monitoring
 
 `./dev.sh perftest` uses a temporary API and saves a k6 JSON summary. It checks
-response correctness and HTTP failures but does not enforce a latency
-threshold. To run the separate experiment with persistent local dashboards:
+response correctness, HTTP failures, and p90/p95/p99 latency. To build the API
+and run only that performance stage, use `./dev.sh perf check`. To run the
+separate experiment with persistent local dashboards:
 
 ```bash
 ./dev.sh test perf  # Run k6 and start Prometheus and Grafana
@@ -218,9 +219,10 @@ API. See the [monitoring guide](docs/monitoring.md).
 ## CI and project documentation
 
 `./dev.sh ci` runs a fail-fast local approximation of CI: checks, unit/API/UI
-report, coverage, and UI build. GitHub Actions uses a fresh runner and uploads
-available reports; it does not run SonarQube, k6, alert-rule tests, or build
-the API image. Its steps have independent conditions, unlike the local
-fail-fast sequence. See the [CI workflow](.github/workflows/ci.yml) and
+report, coverage, and UI build. GitHub Actions also builds the API image and
+runs k6 in a separate job, uploading available reports and summarizing results
+on same-repository PRs. It does not run SonarQube or alert-rule tests.
+Its checks have independent conditions, unlike the local fail-fast sequence.
+See the [CI workflow](.github/workflows/ci.yml) and
 [testing guide](docs/testing.md#github-actions).
 

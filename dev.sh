@@ -314,7 +314,7 @@ performance_stage() (
   docker compose -p "$project" --profile perf run --rm --no-deps \
     -e PERF_PROBE=api -e "PERF_API_HOST=$api_name" k6 run /tests/performance/probe.js
   report_id=$(basename "$run_dir")
-  docker compose -p "$project" --profile perf run --rm --no-deps \
+  docker compose -p "$project" --profile perf run --rm --no-deps --user "$(id -u):$(id -g)" \
     -v "$PWD/artifacts/performance:/results" -e "PERF_API_HOST=$api_name" \
     k6 run --summary-export "/results/$report_id.json" /tests/performance/calculator.js
   if [ ! -s "artifacts/performance/$report_id.json" ]; then
@@ -379,6 +379,7 @@ case "$command" in
       '  logs [TARGET]       Follow api (default), ui, all, observe-api, alerts, or sonar logs.' \
       '  sonar start|stop    Start or stop the local SonarQube server; preserve its data.' \
       '  perf stop           Stop the monitored k6 experiment; preserve its data.' \
+      '  perf check          Build the API image and run k6 without other checks or monitoring.' \
       '  observe start|stop  Start or stop the separate local API monitoring stack.' \
       '  observe logs        Follow the monitoring alert receiver.' \
       '  observe api start|stop  Start or stop the monitored API.' \
@@ -470,12 +471,17 @@ case "$command" in
     ;;
   perf)
     if [ "$#" -ne 1 ]; then
-      printf '%s\n' 'Usage: ./dev.sh perf stop' >&2
+      printf '%s\n' 'Usage: ./dev.sh perf [check|stop]' >&2
       exit 2
     fi
     case "$1" in
       stop) docker compose -p "$(perf_project)" --profile perf stop prometheus grafana ;;
-      *) printf '%s\n' 'Usage: ./dev.sh perf stop' >&2; exit 2 ;;
+      check)
+        CALC_PACKAGE_IMAGE=$(build_package_image)
+        export CALC_PACKAGE_IMAGE
+        performance_stage
+        ;;
+      *) printf '%s\n' 'Usage: ./dev.sh perf [check|stop]' >&2; exit 2 ;;
     esac
     ;;
   observe)

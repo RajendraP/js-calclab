@@ -158,6 +158,23 @@ if [ "$2" = "ps" ] && [ "\${MOCK_RUNNING:-}" = "yes" ]; then printf 'already-run
     ).toBe(7);
   });
 
+  it('builds and tests the packaged API without the rest of the build chain', () => {
+    expect(run(['perf', 'check']).status).toBe(0);
+    expect(calls()).toMatch(
+      /build -t js-calc-api:local[\s\S]*PERF_PROBE=api[\s\S]*summary-export[\s\S]*down --remove-orphans/,
+    );
+    expect(calls()).toContain('package image=sha256:packaged-image');
+    expect(calls()).not.toContain('sonar-scanner');
+    expect(calls()).not.toContain('npm run check');
+  });
+
+  it('propagates performance failures and removes the temporary deployment', () => {
+    expect(
+      run(['perf', 'check'], { FAIL_DOCKER_MATCH: 'summary-export' }).status,
+    ).toBe(7);
+    expect(calls()).toContain('down --remove-orphans');
+  });
+
   it('runs alert rule tests and propagates failures', () => {
     expect(run(['test', 'alerts']).status).toBe(0);
     expect(calls()).toMatch(

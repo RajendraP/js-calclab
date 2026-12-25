@@ -63,8 +63,9 @@ available test artifacts.
 unit/API/UI tests, coverage, and a UI build. It uploads available reports for
 seven days and comments on eligible PRs. Some steps run independently after
 others fail, so identify the failed **checks job and steps**, not just the
-overall workflow conclusion. CI currently does not run the local SonarQube,
-packaged integration, k6, or alert-rule stages.
+overall workflow conclusion. A separate **Performance tests** job runs k6;
+the custom repair proposal does not automatically repair that job. CI does
+not run local SonarQube, packaged integration, or alert-rule stages.
 
 ## Custom workflow: proposed flow
 

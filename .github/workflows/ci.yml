@@ -80,9 +80,49 @@ jobs:
           TEST_REPORT_DIR: ${{ steps.tests.outputs.report_dir }}
         run: node scripts/ci-summary.js
 
+  performance:
+    name: Performance tests
+    if: github.event_name != 'push' || github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      summary: ${{ steps.summary.outputs.summary }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "24"
+
+      - name: Run packaged API performance tests
+        id: performance
+        run: ./dev.sh perf check
+
+      - name: Upload performance results
+        id: artifacts
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: performance-results-${{ github.run_attempt }}
+          path: artifacts/performance/
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Summarize performance
+        id: summary
+        if: ${{ !cancelled() }}
+        env:
+          PERFORMANCE: ${{ steps.performance.outcome }}
+          ARTIFACT_URL: ${{ steps.artifacts.outputs.artifact-url }}
+        run: node scripts/performance-summary.js
+
   comment:
     name: Publish PR test summary
-    needs: checks
+    needs: [checks, performance]
     if: >-
       always() && github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
@@ -96,6 +136,8 @@ jobs:
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         env:
           SUMMARY_BASE64: ${{ needs.checks.outputs.summary }}
+          PERFORMANCE_BASE64: ${{ needs.performance.outputs.summary }}
+          PERFORMANCE_RESULT: ${{ needs.performance.result }}
         with:
           script: |
             const { owner, repo } = context.repo;
@@ -106,7 +148,11 @@ jobs:
               return;
             }
             const marker = '<!-- js-calclab-test-results -->';
-            const body = `${marker}\n${Buffer.from(process.env.SUMMARY_BASE64, 'base64').toString('utf8')}`;
+            const summary = Buffer.from(process.env.SUMMARY_BASE64, 'base64').toString('utf8');
+            const performance = process.env.PERFORMANCE_BASE64
+              ? Buffer.from(process.env.PERFORMANCE_BASE64, 'base64').toString('utf8')
+              : `## Performance results\n\nResult: **${process.env.PERFORMANCE_RESULT}**. Summary unavailable; see the workflow logs.\n`;
+            const body = `${marker}\n${summary}\n${performance}`;
             const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
             const previous = comments.find(comment => comment.user?.login === 'github-actions[bot]' && comment.body?.startsWith(marker));
             if (previous) {
