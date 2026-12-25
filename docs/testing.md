@@ -139,6 +139,9 @@ artifact also contains coverage and any Playwright failure artifacts; it
 expires after seven days. Reports, comments, and traces may contain test data;
 do not include secrets in test names or failure messages.
 
+For the proposed agent-assisted repair workflow, see the
+[self-healing CI plan](self-healing-ci.md). It is not implemented.
+
 After creating a public GitHub repository and pushing the workflow:
 
 1. Run the workflow once so its **Checks and tests** status is available.
