@@ -8,24 +8,31 @@ export default function () {
   const mode = __ENV.PERF_PROBE || 'ready';
   const host = __ENV.PERF_API_HOST;
   const runId = __ENV.PERF_RUN_ID;
-  if (mode === 'ready' && !/^js-calc-perf-\d+-api-\d+$/.test(host)) {
+  if (
+    (mode === 'ready' || mode === 'api') &&
+    !/^js-calc-perf-\d+-api-\d+$/.test(host)
+  ) {
     execution.test.abort('Invalid temporary API hostname');
   }
   if (mode === 'metrics' && !/^\d{8}T\d{6}Z-\d+$/.test(runId)) {
     execution.test.abort('Invalid performance run ID');
   }
-  if (mode !== 'ready' && mode !== 'metrics') {
+  if (mode !== 'ready' && mode !== 'api' && mode !== 'metrics') {
     execution.test.abort('Invalid probe mode');
   }
 
   const deadline = Date.now() + 60000;
   while (Date.now() < deadline) {
-    if (mode === 'ready') {
+    if (mode === 'ready' || mode === 'api') {
       const responses = [
-        http.get('http://prometheus:9090/-/ready', { timeout: '2s' }),
-        http.get('http://grafana:3000/api/health', { timeout: '2s' }),
         http.get(`http://${host}:3000/openapi.json`, { timeout: '2s' }),
       ];
+      if (mode === 'ready') {
+        responses.push(
+          http.get('http://prometheus:9090/-/ready', { timeout: '2s' }),
+          http.get('http://grafana:3000/api/health', { timeout: '2s' }),
+        );
+      }
       if (responses.every((response) => response.status === 200)) return;
     } else {
       const names = ['k6_http_reqs_total', 'k6_http_req_duration_p95'];

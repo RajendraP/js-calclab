@@ -9,4 +9,12 @@ export default defineConfig({
       },
     },
   },
+  preview: {
+    allowedHosts: process.env.PREVIEW_ALLOWED_HOST
+      ? [process.env.PREVIEW_ALLOWED_HOST]
+      : undefined,
+    proxy: process.env.PREVIEW_API_PROXY_TARGET
+      ? { '/api': { target: process.env.PREVIEW_API_PROXY_TARGET } }
+      : undefined,
+  },
 });

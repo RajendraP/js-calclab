@@ -56,6 +56,30 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+  integration-api:
+    profiles: ["integration"]
+    image: "${CALC_PACKAGE_IMAGE:-js-calc-api:local}"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/openapi.json').then(r => { if (!r.ok) process.exit(1); }).catch(() => process.exit(1))"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  integration-ui:
+    profiles: ["integration"]
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    command: npm exec -- vite preview src/ui --config vite.config.js --outDir ../../dist --host 0.0.0.0 --port 4173 --strictPort
+    environment:
+      PREVIEW_API_PROXY_TARGET: http://integration-api:3000
+      PREVIEW_ALLOWED_HOST: integration-ui
+    volumes:
+      - ./dist:/workspace/dist:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4173/').then(r => { if (!r.ok) process.exit(1); }).catch(() => process.exit(1))"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
   prometheus:
     profiles: ["perf"]
     image: prom/prometheus:v3.5.0

@@ -34,6 +34,7 @@ app.use((req, res, next) => {
   res.on('finish', () => {
     console.log(
       JSON.stringify({
+        timestamp: new Date().toISOString(),
         method: req.method,
         path,
         status: res.statusCode,

@@ -24,12 +24,12 @@ The local k6, Prometheus, and Grafana setup visualizes load-test
 metrics. It does not by itself monitor the deployed application.
 
 For local development, `./dev.sh run` follows the API and UI logs. To follow
-the API logs separately, run `docker compose logs -f api` from the project
-directory. Run `docker compose restart api` to reload API source changes. The
-API logs completed requests as JSON with the method, path, status, and duration
-in milliseconds; request bodies and query strings are not included. Do not put
-secrets in URL paths. Unexpected errors are reported to stderr by Express and
-can include error details.
+the API logs separately, run `./dev.sh logs` from the project directory.
+Run `./dev.sh restart` to reload API source changes. The
+API logs completed requests as JSON with an ISO 8601 UTC completion timestamp,
+method, path, status, and duration in milliseconds; request bodies and query
+strings are not included. Do not put secrets in URL paths. Unexpected errors
+are reported to stderr by Express and can include error details.
 
 ## Local monitoring experiment
 
