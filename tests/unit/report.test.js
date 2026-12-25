@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createSummary } from '../../scripts/ci-summary.js';
+import { createPerformanceSummary } from '../../scripts/performance-summary.js';
 
 const script = resolve('scripts/test-report.js');
 
@@ -124,6 +125,63 @@ describe('CI test summary', () => {
 
   beforeEach(() => {
     directory = mkdtempSync(join(tmpdir(), 'js-calc-summary-'));
+  });
+
+  describe('CI performance summary', () => {
+    let directory;
+
+    beforeEach(() => {
+      directory = mkdtempSync(join(tmpdir(), 'js-calc-perf-summary-'));
+    });
+
+    afterEach(() => {
+      rmSync(directory, { recursive: true, force: true });
+    });
+
+    it('reports the measured percentiles and failures even when k6 fails', () => {
+      writeFileSync(
+        join(directory, 'summary.json'),
+        JSON.stringify({
+          metrics: {
+            http_req_duration: {
+              'p(90)': 12,
+              'p(95)': 30,
+              'p(99)': 250,
+              thresholds: {
+                'p(90)<75': false,
+                'p(95)<100': false,
+                'p(99)<200': true,
+              },
+            },
+            http_req_failed: { value: 0.01 },
+            http_reqs: { count: 100 },
+          },
+        }),
+      );
+      const summary = createPerformanceSummary(directory, {
+        PERFORMANCE: 'failure',
+        ARTIFACT_URL: 'https://example.test/performance',
+      });
+      expect(summary).toContain('Result: **failure**');
+      expect(summary).toContain('| p90 latency | 12.00 ms | < 75 ms |');
+      expect(summary).toContain('| p95 latency | 30.00 ms | < 100 ms |');
+      expect(summary).toContain('| p99 latency | 250.00 ms | < 200 ms |');
+      expect(summary).toContain('| HTTP failure rate | 1.00% | 0% |');
+      expect(summary).toContain('https://example.test/performance');
+    });
+
+    it('reports missing results on failure but rejects missing or invalid successful results', () => {
+      expect(
+        createPerformanceSummary(directory, { PERFORMANCE: 'failure' }),
+      ).toContain('No k6 summary is available');
+      expect(() =>
+        createPerformanceSummary(directory, { PERFORMANCE: 'success' }),
+      ).toThrow('without a k6 summary');
+      writeFileSync(join(directory, 'summary.json'), '{}');
+      expect(() =>
+        createPerformanceSummary(directory, { PERFORMANCE: 'success' }),
+      ).toThrow('Invalid k6 performance summary');
+    });
   });
 
   afterEach(() => {

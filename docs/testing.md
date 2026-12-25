@@ -4,7 +4,7 @@ title: Calculator Testing
 applies_to: [calculator, testing, performance, ui]
 summary: Implemented testing, coverage, SonarQube, and performance workflows.
 status: implemented
-updated_on: 2026-12-24
+updated_on: 2026-12-25
 ---
 
 # Testing
@@ -31,6 +31,7 @@ npm, and Playwright do not need to be installed on the host.
 | `./dev.sh test coverage` | Run unit and API tests with V8 coverage |
 | `./dev.sh test report` | Run unit, API, and UI tests and generate an Allure report |
 | `./dev.sh test perf` | Run the isolated k6 test and start local monitoring |
+| `./dev.sh perf check` | Build the packaged API and run k6 without other checks or monitoring |
 | `./dev.sh test alerts` | Run Prometheus alert-rule tests |
 | `./dev.sh perf stop` | Stop local performance monitoring, preserving its data |
 | `./dev.sh observe start` | Start the separate local API monitoring experiment |
@@ -116,8 +117,10 @@ The CI job runs on every pull request, pushes to the default branch, and manual
 dispatch. Pushes to other branches create a skipped job; their pull requests
 still run the checks. CI installs Node.js 24 and locked dependencies, checks
 code quality, runs all three test suites, collects unit/API coverage, and
-builds the UI. The UI build is a check, not a deployment. Performance tests,
-the monitoring experiment, and local SonarQube are not part of this workflow.
+builds the UI. A separate **Performance tests** job builds the packaged API
+and runs k6 in an isolated deployment. The UI build is a check, not a
+deployment. The monitoring experiment and local SonarQube are not part of
+this workflow.
 
 To check the experimental alert's firing delay and recovery with Prometheus's
 rule tester, run from the project root:
@@ -139,6 +142,11 @@ artifact also contains coverage and any Playwright failure artifacts; it
 expires after seven days. Reports, comments, and traces may contain test data;
 do not include secrets in test names or failure messages.
 
+The performance job uploads its k6 summary as `performance-results-<attempt>`
+for seven days, including when a threshold fails. Its job summary and the
+same-repository PR comment show the measured latencies, HTTP failure rate,
+and result. Forked PRs can use the job summary without write permissions.
+
 For the proposed agent-assisted repair workflow, see the
 [self-healing CI plan](self-healing-ci.md). It is not implemented.
 
@@ -154,16 +162,11 @@ After creating a public GitHub repository and pushing the workflow:
 
 The ruleset is a GitHub repository setting, not something the workflow can
 enforce by itself. Verify a pull request and a direct push after configuring it.
+To block merging on performance failures, also require **Performance tests**
+in the ruleset.
 GitHub Free supports branch rulesets for public repositories. A previous PR
 workflow run succeeded on GitHub; verify the ruleset and the new summary and
 comment behavior after pushing these changes.
-
-### Future performance testing in CI
-
-The local `perftest` stage uses an ephemeral deployment and saves a k6
-summary, but GitHub Actions does not run it or upload that summary. The
-separate monitored experiment uses fixed ports and persistent monitoring, so
-it is not suitable for concurrent jobs on a shared runner.
 
 ## Playwright MCP
 
@@ -266,7 +269,11 @@ an addition request to the temporary local API, the run completed 1,440
 requests at 47.86 requests/second with 0% HTTP failures. Request duration was
 2.52 ms median, 5.65 ms p95, and 11.38 ms p99. This is a local snapshot, not
 a capacity target; the pause limits the request rate. Correct responses and
-zero HTTP failures are required, but no latency threshold is enforced.
+zero HTTP failures are required. The learning thresholds are p90 under 15 ms,
+p95 under 25 ms, and p99 under 35 ms. These are maximum request durations,
+not production service objectives. Shared CI runners may vary; adjust the
+limits after observing CI results rather than treating this local run as a CI
+baseline. A failed threshold fails k6 and the performance job.
 
 `./dev.sh perftest` runs k6 against the built API and saves a JSON summary.
 It cleans up its temporary API and network without starting monitoring.
