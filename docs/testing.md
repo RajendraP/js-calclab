@@ -23,6 +23,7 @@ npm, and Playwright do not need to be installed on the host.
 | `./dev.sh clean` | Remove named generated outputs; preserve Docker images and volumes |
 | `./dev.sh assemble` | Build the Docker development environment |
 | `./dev.sh check` | Assemble, then lint, type-check JavaScript, and validate formatting |
+| `./dev.sh ci` | Run a local, fail-fast approximation of CI in a disposable container |
 | `./dev.sh test core` | Run unit and API tests, then update the OpenAPI files |
 | `./dev.sh test unit` | Run prerequisites and unit tests |
 | `./dev.sh test api` | Run prerequisites and API functional tests |
@@ -30,14 +31,34 @@ npm, and Playwright do not need to be installed on the host.
 | `./dev.sh test coverage` | Run unit and API tests with V8 coverage |
 | `./dev.sh test report` | Run unit, API, and UI tests and generate an Allure report |
 | `./dev.sh test perf` | Run the isolated k6 test and start local monitoring |
+| `./dev.sh test alerts` | Run Prometheus alert-rule tests |
 | `./dev.sh perf stop` | Stop local performance monitoring, preserving its data |
-| `./dev.sh test` | Run prerequisites and all three suites |
-| `./dev.sh analyze` | Run tests and coverage, then submit and wait for SonarQube analysis |
-| `./dev.sh build` | Run analysis, build the UI and production API image, and smoke-test the image |
+| `./dev.sh observe start` | Start the separate local API monitoring experiment |
+| `./dev.sh observe stop` | Stop the experiment, preserving its data |
+| `./dev.sh unit` | Run checks and unit/API coverage; update OpenAPI files |
+| `./dev.sh sonar` | Run the unit stage and SonarQube analysis |
+| `./dev.sh build` | Run unit checks and Sonar, build the UI and API image, and smoke-test the image; warn if Sonar fails |
+| `./dev.sh test` | Build, run UI tests, and test the built application |
+| `./dev.sh perftest` | Build and run k6, without the integration stage |
+| `./dev.sh package` | Build once, run integration, performance, and alert-rule tests |
 | `./dev.sh push` | Publishing placeholder; fails immediately until configured |
 
-`clean` is optional and is never run implicitly. Analysis and the full build
-require the local SonarQube server and an analysis token.
+Cleaning is explicit, not part of the chains. A configured local SonarQube
+project and analysis token are needed for analysis. `build`, `test`,
+`perftest`, and `package` warn and continue if Sonar analysis or its quality
+gate fails; all other failures stop the chain. `sonar` alone fails on analysis
+or quality-gate errors. The integration and
+performance stages use the same immutable packaged API image and clean up their
+uniquely named temporary deployments even on failure. The built UI is served
+with a local Vite preview proxy for integration tests. JUnit reports persist in
+`artifacts/integration/`, and k6 JSON summaries persist in
+`artifacts/performance/`; `./dev.sh clean` preserves both. SonarQube remains
+running until stopped.
+The image is tagged before the tests run; a failed test can leave the tag
+behind, so consider its tests passed only after `package` succeeds. Package
+success does not guarantee a passed Sonar quality gate. Individual
+test selectors run independently of SonarQube; most still run `check` first.
+Invoking chained commands separately reruns their prerequisites.
 Source and test directories are mounted read-only, and Playwright artifacts are
 saved under `artifacts/`. On Linux, container-generated files may be owned by
 root.
@@ -50,6 +71,7 @@ root.
 | API functional | Supertest, `tests/api/` | HTTP status and JSON bodies for valid and invalid requests, including malformed JSON |
 | API documentation | API tests, `tests/api/` | OpenAPI validity and contract consistency, and Swagger UI availability |
 | UI | Playwright, `tests/ui/` | Calculations, errors, keyboard use, and accessible labels |
+| Packaged integration | Playwright, `tests/integration/` | Built UI and API image communicate over the temporary deployment network |
 | Performance | k6, `tests/performance/` | API response correctness, error rate, and latency under controlled load |
 
 Run `./dev.sh test api` to validate the OpenAPI document, compare its schemas
@@ -94,8 +116,15 @@ The CI job runs on every pull request, pushes to the default branch, and manual
 dispatch. Pushes to other branches create a skipped job; their pull requests
 still run the checks. CI installs Node.js 24 and locked dependencies, checks
 code quality, runs all three test suites, collects unit/API coverage, and
-builds the UI. The UI build is a check, not a deployment. Performance tests
-and local SonarQube are not part of this workflow.
+builds the UI. The UI build is a check, not a deployment. Performance tests,
+the monitoring experiment, and local SonarQube are not part of this workflow.
+
+To check the experimental alert's firing delay and recovery with Prometheus's
+rule tester, run from the project root:
+
+```bash
+./dev.sh test alerts
+```
 
 On a pull request, open **Checks → Checks and tests** for the step results and
 logs, per-suite test counts, and failure details. Vitest and Playwright also
@@ -109,6 +138,9 @@ results are available, even if a test fails. Extract the artifact and open
 artifact also contains coverage and any Playwright failure artifacts; it
 expires after seven days. Reports, comments, and traces may contain test data;
 do not include secrets in test names or failure messages.
+
+For the proposed agent-assisted repair workflow, see the
+[self-healing CI plan](self-healing-ci.md). It is not implemented.
 
 After creating a public GitHub repository and pushing the workflow:
 
@@ -128,12 +160,10 @@ comment behavior after pushing these changes.
 
 ### Future performance testing in CI
 
-Revisit ephemeral performance deployments when implementing CI. A disposable
-runner loses its containers and Prometheus data after the job; retain useful
-results as CI artifacts before teardown. Artifact export is not implemented.
-Self-hosted runners need explicit cleanup and isolation: the current
-performance stack leaves monitoring and its volume behind and uses fixed
-ports, so concurrent jobs on the same Docker daemon are not yet safe.
+The local `perftest` stage uses an ephemeral deployment and saves a k6
+summary, but GitHub Actions does not run it or upload that summary. The
+separate monitored experiment uses fixed ports and persistent monitoring, so
+it is not suitable for concurrent jobs on a shared runner.
 
 ## Playwright MCP
 
@@ -176,32 +206,33 @@ localhost port 19000. Startup can take several minutes. On Linux, SonarQube's
 Elasticsearch may require increasing `vm.max_map_count`; consult the
 [SonarQube Docker prerequisites](https://docs.sonarsource.com/sonarqube-server/server-installation/from-docker-image/installing-the-docker-image).
 The pinned scanner image is amd64 and requires Docker's x86 emulation on
-Apple Silicon. Use the native arm64 SonarQube server image on Apple Silicon;
-if `DOCKER_DEFAULT_PLATFORM` is set to `linux/amd64`, start the server with
-`DOCKER_DEFAULT_PLATFORM=linux/arm64 docker compose --profile sonar up -d sonarqube`.
+Apple Silicon. The launcher selects the Docker daemon's native architecture
+for the SonarQube server, even when `DOCKER_DEFAULT_PLATFORM` is set.
 Elasticsearch can refuse to allocate indexes if Docker's disk is above its
 disk watermark; free space or expand Docker's disk before retrying.
 
-1. Start the server with `docker compose --profile sonar up -d sonarqube`.
-   Follow startup with `docker compose logs -f sonarqube` and wait for it to
+1. Start the server with `./dev.sh sonar start`.
+   Follow startup with `./dev.sh logs sonar` and wait for it to
    become operational.
 2. Open <http://localhost:19000>, sign in with the initial `admin` / `admin`
    credentials, and change the password when prompted. Create a local project
    with key `JSCalc`, then create a project analysis token with permission to
    analyze it. The server is bound to localhost; do not expose it publicly.
-3. Run `./dev.sh analyze` or `./dev.sh build`. They use a nonempty
-   `SONAR_TOKEN` environment variable if set; otherwise they read the token
-   from `~/.config/js-calc/sonar-token`, or prompt without echo in an
-   interactive terminal if the file is absent. The file should contain only
-   the token and have owner-only permissions (`chmod 600`).
+3. Run `./dev.sh sonar`, `./dev.sh test`, or `./dev.sh package`. They use a
+   nonempty `SONAR_TOKEN` environment variable if set; otherwise they read
+   `~/.config/js-calc/sonar-token`. The file should contain only the token and
+   have owner-only permissions (`chmod 600`). Missing or empty tokens fail
+   `sonar` immediately; chained workflows report the failure and continue.
+   The commands never prompt. Do not put tokens in tracked files or command
+   history.
 
-   Without a token or an interactive terminal, the command fails instead of
-   prompting. Do not put tokens in tracked files or command history.
-
-`analyze` runs the standard checks and all test suites, regenerates the LCOV
-report, and runs a containerized scanner. The scanner reads the source and
-coverage at matching paths and waits for the server's quality gate; a failed
-scan or gate fails the command and therefore also blocks `./dev.sh build`.
+The Sonar stage starts the server if needed, waits up to four minutes for it
+to become operational, regenerates the LCOV report, and runs a containerized
+scanner. The scanner reads the source and
+coverage at matching paths and waits for the server's quality gate. A failed
+scan or gate fails `./dev.sh sonar`, but is non-blocking in the build, test,
+performance, and package chains. Checks and unit/API coverage run before
+analysis and remain blocking.
 Each scanner run saves its output to `artifacts/sonar/` and displays it after
 the scanner exits, including when the scan or quality gate fails. These logs
 are retained by `./dev.sh clean`, may contain sensitive information, and must
@@ -211,7 +242,7 @@ and the quality gate. SonarQube and Vitest can report different aggregate
 coverage because their metrics and executable-line definitions differ. The
 LCOV report excludes Playwright browser execution as noted above.
 
-Stop the server with `docker compose --profile sonar stop sonarqube`. Its data,
+Stop the server with `./dev.sh sonar stop`. Its data,
 extensions, and logs persist in named Docker volumes; `./dev.sh clean` does
 not remove them. Treat tokens as passwords, revoke them in SonarQube if
 exposed, and never commit them. CI integration is a later decision and
@@ -237,7 +268,10 @@ requests at 47.86 requests/second with 0% HTTP failures. Request duration was
 a capacity target; the pause limits the request rate. Correct responses and
 zero HTTP failures are required, but no latency threshold is enforced.
 
-`./dev.sh test perf` runs against a temporary local API and sends k6 metrics
+`./dev.sh perftest` runs k6 against the built API and saves a JSON summary.
+It cleans up its temporary API and network without starting monitoring.
+`./dev.sh test perf` is a separate experiment that runs against a temporary
+local API and sends k6 metrics
 to Prometheus using experimental remote write. View them in
 [Grafana](http://localhost:13001/d/calculator-performance) or
 [Prometheus](http://localhost:19090). Monitoring remains running after the

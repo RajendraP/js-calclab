@@ -1,22 +1,8 @@
 # JS CalcLab
 
-A learning project for building a simple calculator with a JavaScript API, a
-browser UI, automated tests, and a planned deployment workflow.
-
-**Status:** The initial intent, specification, and implementation plan were
-approved on 2026-12-24. The calculator UI, API, and their tests are
-implemented. A CI workflow is configured but cannot be verified on GitHub
-until it is pushed and run on GitHub.
-
-## Goals
-
-- Learn how a browser UI communicates with an HTTP API.
-- Practice input validation, error handling, and accessible UI design.
-- Write unit, API functional, and end-to-end UI tests.
-- Explore code coverage and local SonarQube analysis.
-- Learn performance testing and visualize test metrics.
-- Run checks automatically with GitHub Actions.
-- Prepare an application for deployment.
+A learning project with an Express calculator API, a vanilla JavaScript UI,
+automated tests, and local monitoring. Docker Compose provides Node.js 24 and
+the development tools; Node.js and npm are not required on the host.
 
 ## AI-native development lifecycle
 
@@ -30,7 +16,7 @@ remains responsible for decisions, review, and release approval.
 | **Plan** | [`docs/intent.md`](docs/intent.md) records the goals, scope, constraints, success criteria, and open questions. A human approves the intent. |
 | **Design** | [`docs/spec.md`](docs/spec.md) turns the intent into an API contract, UI behavior, architecture, and testable acceptance criteria. A human approves the design. |
 | **Build** | [`docs/plan.md`](docs/plan.md) describes the implementation order, expected files, risks, and verification. After approval, code and tests are written; `AGENTS.md` records project conventions for coding agents. |
-| **Test** | Tests live under `tests/unit/`, `tests/api/`, `tests/ui/`, and `tests/performance/`; [testing.md](docs/testing.md) describes commands, coverage, SonarQube, and CI verification. |
+| **Test** | Tests live under `tests/unit/`, `tests/api/`, `tests/ui/`, `tests/integration/`, and `tests/performance/`; [testing.md](docs/testing.md) describes commands, coverage, SonarQube, and CI verification. |
 | **Deploy** | The GitHub Actions workflow, API `Dockerfile`, and [deployment.md](docs/deployment.md) cover checks and implementation-independent packaging, release, and rollback procedures. An API provider and the first verified production deployment remain to be selected and completed. Production releases require human approval; a solo repository can require PR checks without another person's approval. |
 | **Maintain** | `monitoring/` and [operations.md](docs/operations.md) cover local test metrics, troubleshooting, and incident follow-up. Production monitoring and operational ownership remain to be configured. Incident records under `docs/incidents/` can lead to regression tests or a new intent. |
 
@@ -59,8 +45,8 @@ automatically select or load documents based on it.
 | Coverage | Vitest V8 coverage | Measure application code exercised by tests |
 | Code analysis | SonarQube | Analyze source code and import coverage |
 | Performance tests | k6 | Generate API traffic and check correctness and HTTP failures; no latency threshold is enforced |
-| Metrics | Prometheus | Store performance test metrics |
-| Dashboards | Grafana | Visualize performance test metrics |
+| Metrics | Prometheus | Store performance test and experimental API metrics |
+| Dashboards and alerts | Grafana, Alertmanager | Visualize metrics and try local alerts |
 | CI | GitHub Actions | Run checks on pushes and pull requests |
 | UI deployment | GitHub Pages | Host the built static UI |
 | API deployment | Docker and a Node.js hosting service | Package and run the API |
@@ -79,80 +65,162 @@ schema/              Generated OpenAPI document
 tests/unit/          Unit tests
 tests/api/           API functional tests
 tests/ui/            Playwright tests
+tests/integration/   Packaged application tests
 tests/performance/   k6 tests
 docs/                Lifecycle artifacts and draft operational guides
 docs/incidents/      Incident records
-monitoring/          Prometheus and Grafana configuration
+monitoring/          Local Prometheus, Grafana, and Alertmanager configuration
 .github/workflows/   GitHub Actions workflows
 ```
 
-## Getting started
+## Run locally
 
-Install Docker with Compose, then run this from the project directory:
+Install Docker with Compose, then run from the project root:
 
 ```bash
 ./dev.sh run
 ```
 
-The launcher starts the UI and API, then prints local and best-effort network
-URLs. The detected network address may not be reachable from another device
-when using a VPN or an isolated network. Stop services started by the launcher
-with Ctrl+C. The default exposes the UI on the laptop's network interfaces, so
-use it only on a trusted network. For localhost-only access, run
-`DEV_BIND_ADDRESS=127.0.0.1 ./dev.sh` instead.
-
-From another terminal in the project directory, follow API logs or restart the
-API after changing its source:
+Open the [UI](http://localhost:5173/), [API](http://localhost:3000), or
+[Swagger UI](http://localhost:3000/api-docs/). The launcher follows logs;
+Ctrl+C stops services it started, leaving previously running services alone.
+The UI listens on all network interfaces by default. On an untrusted network,
+use `DEV_BIND_ADDRESS=127.0.0.1 ./dev.sh run` for localhost-only access.
 
 ```bash
-docker compose logs -f api
-docker compose restart api
+./dev.sh stop       # Stop the development UI and API
+./dev.sh restart    # Restart the development API after source changes
+./dev.sh help       # Show every command and its prerequisites
 ```
 
-Press Ctrl+C to stop following the logs without stopping the API.
-After dependency changes, rebuild and recreate the API instead of only
-restarting it:
+## Build and test
+
+These commands are chained: calling a later command runs its prerequisites.
+Running commands separately repeats those prerequisites.
+
+| Command | Includes |
+| --- | --- |
+| `./dev.sh assemble` | Validate Compose and build the development image with locked dependencies |
+| `./dev.sh check` | Assemble, lint, type-check, and check formatting |
+| `./dev.sh unit` | Check, run unit/API coverage, and update OpenAPI files |
+| `./dev.sh sonar` | Unit stage and SonarQube analysis and quality gate |
+| `./dev.sh build` | Unit stage, Sonar, UI build, API image build, and image smoke test |
+| `./dev.sh test` | Build plus UI and packaged API/UI integration tests |
+| `./dev.sh perftest` | Build plus k6 performance tests; skips integration tests |
+| `./dev.sh package` | Build once, run integration, performance, and alert-rule tests |
+
+Use **`./dev.sh package`** for the complete local workflow. It tests the same
+API image built earlier in the run, then removes its temporary integration and
+performance deployments. Reports remain in `artifacts/integration/` and
+`artifacts/performance/`. Checks and tests stop the chain on failure.
+
+SonarQube analysis and quality-gate failures are **warnings** in `build`,
+`test`, `perftest`, and `package`; those chains continue. Run `./dev.sh sonar`
+to make a Sonar failure return a failing exit status. A successful package
+therefore does not guarantee a passed Sonar quality gate.
+
+The API image is tagged `js-calc-api:local` before testing. If a later test
+fails, the tag may remain; consider its tests passed only after `package`
+succeeds. The UI build is in `dist/`. Publishing is not configured;
+`./dev.sh push` fails without pushing.
+
+### Individual tests and cleanup
 
 ```bash
-docker compose up -d --build api
+./dev.sh test core       # Unit and API tests; update OpenAPI files
+./dev.sh test unit       # Unit tests
+./dev.sh test api        # API tests
+./dev.sh test ui         # Playwright UI tests
+./dev.sh test coverage   # Unit/API coverage
+./dev.sh test report     # Unit/API/UI tests and Allure report
+./dev.sh test alerts     # Prometheus alert-rule tests
+./dev.sh clean           # Remove named generated outputs
 ```
 
-Use `./dev.sh check`, `./dev.sh test unit`, `./dev.sh test api`,
-`./dev.sh test ui`, or `./dev.sh test coverage` for the implemented checks
-and tests. The coverage command writes `artifacts/coverage/lcov.info`. See the
-[testing guide](docs/testing.md) for the lifecycle and its current limitations.
-Node.js and npm are not required on the host.
+Individual suites do not require SonarQube; `core`, `unit`, `api`, `ui`,
+`coverage`, and `report` run `check` first. Coverage is saved at
+`artifacts/coverage/lcov.info`; the report command prints the Allure report
+path. `clean` removes `dist/`, coverage, Playwright results, and Allure runs,
+but preserves integration and performance reports, Sonar logs, Docker images,
+and volumes.
 
-Run `./dev.sh test report` for a combined Allure report of the unit, API, and
-UI tests. Open the HTML file printed by the command in a browser.
+### SonarQube setup
 
-The [CI workflow and branch-protection setup](docs/testing.md#github-actions)
-describe pull-request checks and downloadable reports.
-
-For local code analysis, start SonarQube and create an analysis token as
-described in the [testing guide](docs/testing.md#local-sonarqube), then run
-`./dev.sh analyze`. The dashboard is at <http://localhost:19000>.
-
-The UI sends calculation requests through the Vite development proxy to the
-API. The API also listens at `http://localhost:3000`; see the
-[specification](docs/spec.md#api-contract) for request and response examples.
-Production UI build settings and API CORS configuration are described in the
-[deployment guide](docs/deployment.md#release-preparation).
-
-The API provides [Swagger UI](http://localhost:3000/api-docs/) for trying
-requests and an [OpenAPI document](http://localhost:3000/openapi.json). The
-same document is stored as [`schema/openapi.json`](schema/openapi.json) and
-[`schema/openapi.yaml`](schema/openapi.yaml).
-API annotations are the source of truth. Run the unit and API suites and update
-both files automatically with:
+Configure the local project and save its analysis token in
+`~/.config/js-calc/sonar-token` with owner-only permissions (`chmod 600`), or
+set `SONAR_TOKEN`. The environment variable takes precedence; no prompt is
+used. The workflow starts SonarQube if needed and waits up to four minutes.
 
 ```bash
-./dev.sh test core
+./dev.sh sonar start
+./dev.sh logs sonar
+./dev.sh sonar         # Run analysis and enforce the quality gate
+./dev.sh sonar stop    # Preserve SonarQube data
 ```
 
-The files are updated only if both suites pass. `./dev.sh test` also updates
-them before running UI tests; individual `test unit` and `test api` commands
-do not update them. API tests check that the files match the served document.
-Both endpoints are enabled wherever the API runs. Decide on access controls
-before deploying to production, and update the documented server URL for the
-deployment; it currently points to `http://localhost:3000`.
+See [SonarQube setup](docs/testing.md#local-sonarqube) for project creation,
+resource requirements, and troubleshooting.
+
+## Logs and API
+
+```bash
+./dev.sh logs              # Follow new development API logs
+./dev.sh logs ui           # UI logs
+./dev.sh logs all          # API and UI logs
+./dev.sh logs observe-api  # Experimental API logs
+./dev.sh logs alerts       # Alert notifications
+./dev.sh logs sonar        # SonarQube logs
+```
+
+Request logs appear when requests complete and include a UTC timestamp. For
+example:
+
+```bash
+curl -X POST http://localhost:3000/api/calculate \
+  -H 'Content-Type: application/json' \
+  -d '{"operation":"add","left":2,"right":3}'
+```
+
+The [OpenAPI document](http://localhost:3000/openapi.json) is also stored in
+[`schema/`](schema/). `./dev.sh unit`, `test core`, and the chained workflows
+update it after unit and API tests pass. See the [API specification](docs/spec.md#api-contract).
+
+## Performance and monitoring
+
+`./dev.sh perftest` uses a temporary API and saves a k6 JSON summary. It checks
+response correctness and HTTP failures but does not enforce a latency
+threshold. To run the separate experiment with persistent local dashboards:
+
+```bash
+./dev.sh test perf  # Run k6 and start Prometheus and Grafana
+./dev.sh perf stop  # Stop monitoring; preserve its data
+```
+
+View the [performance dashboard](http://localhost:13001/d/calculator-performance)
+or [Prometheus](http://localhost:19090). This experiment uses its own temporary
+API, not the development API. See [performance testing](docs/testing.md#performance-baselines).
+
+For the separate API monitoring and alerting experiment:
+
+```bash
+./dev.sh observe start
+./dev.sh observe logs
+./dev.sh observe api stop   # Trigger the sample alert
+./dev.sh observe api start  # Restore the monitored API
+./dev.sh observe stop       # Stop the stack; preserve data
+```
+
+Open its [dashboard](http://localhost:13003/d/calculator-observability),
+[Prometheus](http://localhost:19091), or [Alertmanager](http://localhost:19093).
+It monitors its own API on port `13002`, not the development or performance
+API. See the [monitoring guide](docs/monitoring.md).
+
+## CI and project documentation
+
+`./dev.sh ci` runs a fail-fast local approximation of CI: checks, unit/API/UI
+report, coverage, and UI build. GitHub Actions uses a fresh runner and uploads
+available reports; it does not run SonarQube, k6, alert-rule tests, or build
+the API image. Its steps have independent conditions, unlike the local
+fail-fast sequence. See the [CI workflow](.github/workflows/ci.yml) and
+[testing guide](docs/testing.md#github-actions).
+

@@ -30,6 +30,7 @@ describe('POST /api/calculate', () => {
     async (_label, body, status) => {
       const log = vi.spyOn(console, 'log').mockImplementation(() => {});
       try {
+        const before = Date.now();
         await request(app)
           .post('/api/calculate?token=secret')
           .set('Content-Type', 'application/json')
@@ -39,11 +40,16 @@ describe('POST /api/calculate', () => {
         expect(log).toHaveBeenCalledOnce();
         const entry = JSON.parse(log.mock.calls[0][0]);
         expect(entry).toEqual({
+          timestamp: expect.any(String),
           method: 'POST',
           path: '/api/calculate',
           status,
           durationMs: expect.any(Number),
         });
+        const timestamp = new Date(entry.timestamp);
+        expect(timestamp.toISOString()).toBe(entry.timestamp);
+        expect(timestamp.getTime()).toBeGreaterThanOrEqual(before);
+        expect(timestamp.getTime()).toBeLessThanOrEqual(Date.now());
         expect(entry.durationMs).toBeGreaterThanOrEqual(0);
       } finally {
         log.mockRestore();
