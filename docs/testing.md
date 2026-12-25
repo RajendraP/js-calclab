@@ -98,11 +98,17 @@ builds the UI. The UI build is a check, not a deployment. Performance tests
 and local SonarQube are not part of this workflow.
 
 On a pull request, open **Checks → Checks and tests** for the step results and
-logs. The workflow summary links to a downloadable `test-results-<attempt>`
-artifact when results are available, even if a test fails. Extract the artifact
-and open `allure-runs/<run>/report/index.html` for the combined Allure report.
-The artifact also contains coverage and any Playwright failure artifacts; it
-expires after seven days. Reports and traces may contain test data.
+logs, per-suite test counts, and failure details. Vitest and Playwright also
+produce annotations when a failure has a source location. For same-repository
+pull requests, a separate job posts or updates a summary comment; forked pull
+requests use the Checks summary without requiring write permissions.
+
+The summary links to a downloadable `test-results-<attempt>` artifact when
+results are available, even if a test fails. Extract the artifact and open
+`allure-runs/<run>/report/index.html` for the combined Allure report. The
+artifact also contains coverage and any Playwright failure artifacts; it
+expires after seven days. Reports, comments, and traces may contain test data;
+do not include secrets in test names or failure messages.
 
 After creating a public GitHub repository and pushing the workflow:
 
@@ -116,8 +122,9 @@ After creating a public GitHub repository and pushing the workflow:
 
 The ruleset is a GitHub repository setting, not something the workflow can
 enforce by itself. Verify a pull request and a direct push after configuring it.
-GitHub Free supports branch rulesets for public repositories. Neither the
-workflow nor branch protection has been verified on GitHub yet.
+GitHub Free supports branch rulesets for public repositories. A previous PR
+workflow run succeeded on GitHub; verify the ruleset and the new summary and
+comment behavior after pushing these changes.
 
 ### Future performance testing in CI
 

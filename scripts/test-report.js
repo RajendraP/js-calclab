@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 
 const runsDirectory = resolve('artifacts/allure-runs');
@@ -9,11 +9,21 @@ const resultsDirectory = join(runDirectory, 'results');
 const reportDirectory = join(runDirectory, 'report');
 mkdirSync(resultsDirectory);
 
+if (process.env.GITHUB_OUTPUT) {
+  appendFileSync(
+    process.env.GITHUB_OUTPUT,
+    `report_dir=${relative(process.cwd(), runDirectory)}\n`,
+  );
+}
+
 /** @param {string[]} args */
 function run(args) {
+  /** @type {NodeJS.ProcessEnv} */
+  const env = { ...process.env, JS_CALC_ALLURE_RESULTS_DIR: resultsDirectory };
+  delete env.GITHUB_OUTPUT;
   const result = spawnSync('npm', args, {
     stdio: 'inherit',
-    env: { ...process.env, JS_CALC_ALLURE_RESULTS_DIR: resultsDirectory },
+    env,
   });
   if (result.error) {
     console.error(
@@ -35,7 +45,12 @@ for (const suite of ['unit', 'api']) {
     '--',
     '--reporter=default',
     '--reporter=junit',
+    '--reporter=json',
+    ...(process.env.GITHUB_ACTIONS === 'true'
+      ? ['--reporter=github-actions']
+      : []),
     `--outputFile.junit=${join(resultsDirectory, `${suite}.xml`)}`,
+    `--outputFile.json=${join(runDirectory, `${suite}.json`)}`,
   ]);
   if (!success) passed = false;
 }

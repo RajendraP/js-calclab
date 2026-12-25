@@ -12,6 +12,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { createSummary } from '../../scripts/ci-summary.js';
 
 const script = resolve('scripts/test-report.js');
 
@@ -26,6 +27,7 @@ describe('combined test report', () => {
       npm,
       `#!/bin/sh
 printf '%s\\n' "$*" >> "$REPORT_LOG"
+if [ -n "\${GITHUB_OUTPUT:-}" ]; then printf 'report_dir=unexpected\\n' >> "$GITHUB_OUTPUT"; fi
 case "$*" in
   *"run test:unit"*) [ "\${FAIL_UNIT:-}" != yes ] || exit 7 ;;
   *"exec -- allure awesome"*)
@@ -58,6 +60,7 @@ esac
         ...process.env,
         FAIL_UNIT: '',
         FAIL_REPORT: '',
+        GITHUB_OUTPUT: '',
         ...extraEnv,
         REPORT_LOG: join(directory, 'calls.log'),
         PATH: `${join(directory, 'bin')}:${process.env.PATH}`,
@@ -102,5 +105,98 @@ esac
     const result = run({ FAIL_REPORT: 'yes' });
     expect(result.status).not.toBe(0);
     expect(result.stderr).toContain('Allure did not generate');
+  });
+
+  it('exposes the actual report directory without passing the output file to suites', () => {
+    const output = join(directory, 'github-output');
+    expect(run({ GITHUB_OUTPUT: output }).status).toBe(0);
+    const entry = readFileSync(output, 'utf8').trim();
+    expect(entry).toMatch(/^report_dir=artifacts\/allure-runs\/run-/);
+    expect(existsSync(join(directory, entry.slice('report_dir='.length)))).toBe(
+      true,
+    );
+    expect(entry).not.toContain('unexpected');
+  });
+});
+
+describe('CI test summary', () => {
+  let directory;
+
+  beforeEach(() => {
+    directory = mkdtempSync(join(tmpdir(), 'js-calc-summary-'));
+  });
+
+  afterEach(() => {
+    rmSync(directory, { recursive: true, force: true });
+  });
+
+  it('reports per-suite results and safe failure details, including unavailable suites', () => {
+    writeFileSync(
+      join(directory, 'unit.json'),
+      JSON.stringify({
+        numPassedTests: 2,
+        numFailedTests: 1,
+        numPendingTests: 1,
+        testResults: [
+          {
+            assertionResults: [
+              {
+                status: 'failed',
+                fullName: 'unit | failure',
+                failureMessages: ['<bad>'],
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    writeFileSync(
+      join(directory, 'ui.json'),
+      JSON.stringify({
+        stats: { expected: 4, unexpected: 1, skipped: 0, flaky: 1 },
+        suites: [
+          {
+            suites: [
+              {
+                specs: [
+                  {
+                    title: 'UI failure',
+                    tests: [
+                      {
+                        status: 'unexpected',
+                        results: [
+                          { status: 'failed', errors: [{ message: 'oops' }] },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    );
+
+    const summary = createSummary(directory, {
+      TESTS: 'failure',
+      ARTIFACT_URL: 'https://example.test/artifact',
+    });
+
+    expect(summary).toContain('| Unit | 2 | 1 | 1 | 0 |');
+    expect(summary).toContain('| API | unavailable | unavailable');
+    expect(summary).toContain('| UI | 4 | 1 | 0 | 1 |');
+    expect(summary).toContain('unit \\| failure');
+    expect(summary).toContain('&lt;bad&gt;');
+    expect(summary).toContain('UI failure');
+    expect(summary).toContain('https://example.test/artifact');
+  });
+
+  it('reports a malformed result instead of treating it as success', () => {
+    writeFileSync(join(directory, 'unit.json'), '{"numPassedTests":0}');
+
+    expect(() => createSummary(directory, {})).toThrow(
+      'Invalid Unit test report',
+    );
   });
 });

@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test';
+import { join } from 'node:path';
 
 export default defineConfig({
   testDir: './tests/ui',
@@ -10,6 +11,17 @@ export default defineConfig({
           'allure-playwright',
           { resultsDir: process.env.JS_CALC_ALLURE_RESULTS_DIR },
         ],
+        [
+          'json',
+          {
+            outputFile: join(
+              process.env.JS_CALC_ALLURE_RESULTS_DIR,
+              '..',
+              'ui.json',
+            ),
+          },
+        ],
+        ...(process.env.GITHUB_ACTIONS === 'true' ? [['github']] : []),
       ]
     : [['list']],
   use: process.env.JS_CALC_ALLURE_RESULTS_DIR
