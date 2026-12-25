@@ -1,0 +1,106 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Calculator API",
+    "version": "0.1.0"
+  },
+  "servers": [
+    {
+      "url": "http://localhost:3000",
+      "description": "Local API"
+    }
+  ],
+  "paths": {
+    "/api/calculate": {
+      "post": {
+        "summary": "Calculate a result",
+        "description": "Uses JavaScript floating-point arithmetic without rounding.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "operation",
+                  "left",
+                  "right"
+                ],
+                "properties": {
+                  "operation": {
+                    "type": "string",
+                    "enum": [
+                      "add",
+                      "subtract",
+                      "multiply",
+                      "divide"
+                    ]
+                  },
+                  "left": {
+                    "type": "number",
+                    "description": "A finite number."
+                  },
+                  "right": {
+                    "type": "number",
+                    "description": "A finite number; must not be positive or negative zero when dividing."
+                  }
+                }
+              },
+              "example": {
+                "operation": "add",
+                "left": 2,
+                "right": 3
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The finite calculation result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "result"
+                  ],
+                  "properties": {
+                    "result": {
+                      "type": "number"
+                    }
+                  }
+                },
+                "example": {
+                  "result": 5
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed JSON, invalid or missing fields, division by zero, or a non-finite result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "example": {
+                  "error": "Cannot divide by zero"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {},
+  "tags": []
+}

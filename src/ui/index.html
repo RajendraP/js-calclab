@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>JavaScript Calculator</title>
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./main.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>JavaScript Calculator</h1>
+      <form id="calculator" novalidate>
+        <label for="left">First number</label>
+        <input id="left" name="left" type="number" step="any" required />
+
+        <label for="operation">Operation</label>
+        <select id="operation" name="operation">
+          <option value="add">Add</option>
+          <option value="subtract">Subtract</option>
+          <option value="multiply">Multiply</option>
+          <option value="divide">Divide</option>
+        </select>
+
+        <label for="right">Second number</label>
+        <input id="right" name="right" type="number" step="any" required />
+        <button type="submit">Calculate</button>
+      </form>
+      <p id="message" role="status" aria-live="polite" aria-atomic="true"></p>
+    </main>
+  </body>
+</html>
