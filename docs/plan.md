@@ -65,6 +65,11 @@ API request logs, and combined Allure reports for unit, API, and UI tests.
 The complete build is gated on SonarQube. A local scan passed its quality gate.
 Publishing remains an explicit, unconfigured placeholder.
 
+An optional local API monitoring experiment is documented in
+[operations.md](operations.md#local-monitoring-experiment). It is isolated
+from the development and load-test stacks and does not replace production
+monitoring.
+
 ## Verification
 
 - Run unit and API tests for calculation and error cases, including malformed

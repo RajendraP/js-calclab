@@ -15,6 +15,7 @@ until it is pushed and run on GitHub.
 - Write unit, API functional, and end-to-end UI tests.
 - Explore code coverage and local SonarQube analysis.
 - Learn performance testing and visualize test metrics.
+- Experiment locally with API metrics and alerting.
 - Run checks automatically with GitHub Actions.
 - Prepare an application for deployment.
 
@@ -59,8 +60,8 @@ automatically select or load documents based on it.
 | Coverage | Vitest V8 coverage | Measure application code exercised by tests |
 | Code analysis | SonarQube | Analyze source code and import coverage |
 | Performance tests | k6 | Generate API traffic and check correctness and HTTP failures; no latency threshold is enforced |
-| Metrics | Prometheus | Store performance test metrics |
-| Dashboards | Grafana | Visualize performance test metrics |
+| Metrics | Prometheus | Store performance test and experimental API metrics |
+| Dashboards and alerts | Grafana, Alertmanager | Visualize metrics and try local alerts |
 | CI | GitHub Actions | Run checks on pushes and pull requests |
 | UI deployment | GitHub Pages | Host the built static UI |
 | API deployment | Docker and a Node.js hosting service | Package and run the API |
@@ -82,7 +83,7 @@ tests/ui/            Playwright tests
 tests/performance/   k6 tests
 docs/                Lifecycle artifacts and draft operational guides
 docs/incidents/      Incident records
-monitoring/          Prometheus and Grafana configuration
+monitoring/          Local Prometheus, Grafana, and Alertmanager configuration
 .github/workflows/   GitHub Actions workflows
 ```
 
@@ -128,6 +129,11 @@ UI tests. Open the HTML file printed by the command in a browser.
 
 The [CI workflow and branch-protection setup](docs/testing.md#github-actions)
 describe pull-request checks and downloadable reports.
+
+For the optional, isolated API monitoring experiment, run
+`./dev.sh observe start`. See the [monitoring guide](docs/monitoring.md)
+for configuration, dashboards, alerts, and shutdown instructions. It does not
+monitor the normal development API or a production deployment.
 
 For local code analysis, start SonarQube and create an analysis token as
 described in the [testing guide](docs/testing.md#local-sonarqube), then run

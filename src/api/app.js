@@ -4,9 +4,19 @@ import swaggerUi from 'swagger-ui-express';
 import { fileURLToPath } from 'node:url';
 import { calculate, CalculationError } from './calculator.js';
 import { createCorsMiddleware } from './cors.js';
+import { createMetrics } from './metrics.js';
 
 const app = express();
 app.disable('x-powered-by');
+
+if (process.env.METRICS_ENABLED === 'true') {
+  const metrics = createMetrics();
+  app.get('/metrics', async (_req, res) => {
+    res.set('Content-Type', metrics.registry.contentType);
+    res.end(await metrics.registry.metrics());
+  });
+  app.use(metrics.middleware);
+}
 
 export const openapiDocument = swaggerJSDoc({
   definition: {

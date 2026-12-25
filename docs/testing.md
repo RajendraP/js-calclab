@@ -31,6 +31,8 @@ npm, and Playwright do not need to be installed on the host.
 | `./dev.sh test report` | Run unit, API, and UI tests and generate an Allure report |
 | `./dev.sh test perf` | Run the isolated k6 test and start local monitoring |
 | `./dev.sh perf stop` | Stop local performance monitoring, preserving its data |
+| `./dev.sh observe start` | Start the separate local API monitoring experiment |
+| `./dev.sh observe stop` | Stop the experiment, preserving its data |
 | `./dev.sh test` | Run prerequisites and all three suites |
 | `./dev.sh analyze` | Run tests and coverage, then submit and wait for SonarQube analysis |
 | `./dev.sh build` | Run analysis, build the UI and production API image, and smoke-test the image |
@@ -94,8 +96,17 @@ The CI job runs on every pull request, pushes to the default branch, and manual
 dispatch. Pushes to other branches create a skipped job; their pull requests
 still run the checks. CI installs Node.js 24 and locked dependencies, checks
 code quality, runs all three test suites, collects unit/API coverage, and
-builds the UI. The UI build is a check, not a deployment. Performance tests
-and local SonarQube are not part of this workflow.
+builds the UI. The UI build is a check, not a deployment. Performance tests,
+the monitoring experiment, and local SonarQube are not part of this workflow.
+
+To check the experimental alert's firing delay and recovery with Prometheus's
+rule tester, run from the project root:
+
+```bash
+docker run --rm --entrypoint promtool \
+  -v "$PWD/monitoring/observe:/etc/prometheus:ro" \
+  prom/prometheus:v3.5.0 test rules /etc/prometheus/alerts.test.yml
+```
 
 On a pull request, open **Checks → Checks and tests** for the step results and
 logs, per-suite test counts, and failure details. Vitest and Playwright also

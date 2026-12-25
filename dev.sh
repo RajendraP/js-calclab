@@ -36,6 +36,10 @@ perf_project() {
   printf 'js-calc-perf-%s\n' "$(printf '%s' "$PWD" | cksum | awk '{print $1}')"
 }
 
+observe_project() {
+  printf 'js-calc-observe-%s\n' "$(printf '%s' "$PWD" | cksum | awk '{print $1}')"
+}
+
 performance() (
   set -eu
   check
@@ -164,9 +168,9 @@ fi
 case "$command" in
   help|-h|--help)
     printf '%s\n' \
-      'Usage: ./dev.sh [run|clean|assemble|check|test|analyze|build|push|perf stop]' \
+      'Usage: ./dev.sh [run|clean|assemble|check|test|analyze|build|push|perf stop|observe]' \
       '  test accepts core, unit, api, ui, coverage, report, or perf; without an option it runs all standard suites.' \
-      '  perf stop stops local monitoring; clean is optional; publishing is not configured yet.'
+      '  perf stop stops load-test monitoring; observe accepts start, stop, logs, api start, or api stop.'
     ;;
   clean)
     if [ "$#" -ne 0 ]; then
@@ -205,6 +209,35 @@ case "$command" in
     fi
     docker compose -p "$(perf_project)" --profile perf stop prometheus grafana
     ;;
+  observe)
+    project=$(observe_project)
+    case "$*" in
+      start)
+        docker compose -p "$project" --profile observe up -d --build --wait --wait-timeout 120 \
+          observe-api observe-prometheus observe-grafana observe-alertmanager observe-receiver
+        printf '\nAPI: http://localhost:13002/api/calculate (POST)\n'
+        printf 'Grafana: http://localhost:13003/d/calculator-observability\n'
+        printf 'Prometheus: http://localhost:19091\nAlertmanager: http://localhost:19093\n'
+        ;;
+      stop)
+        docker compose -p "$project" --profile observe stop \
+          observe-api observe-prometheus observe-grafana observe-alertmanager observe-receiver
+        ;;
+      logs)
+        docker compose -p "$project" --profile observe logs --follow observe-receiver
+        ;;
+      "api start")
+        docker compose -p "$project" --profile observe start observe-api
+        ;;
+      "api stop")
+        docker compose -p "$project" --profile observe stop observe-api
+        ;;
+      *)
+        printf '%s\n' 'Usage: ./dev.sh observe [start|stop|logs|api start|api stop]' >&2
+        exit 2
+        ;;
+    esac
+    ;;
   build)
     if [ "$#" -ne 0 ]; then
       printf '%s\n' 'Usage: ./dev.sh build' >&2
@@ -218,7 +251,7 @@ case "$command" in
     ;;
   run) ;;
   *)
-    printf '%s\n' 'Usage: ./dev.sh [clean|assemble|check|test|analyze|build|push|run|perf stop]' >&2
+    printf '%s\n' 'Usage: ./dev.sh [clean|assemble|check|test|analyze|build|push|run|perf stop|observe]' >&2
     exit 2
     ;;
 esac

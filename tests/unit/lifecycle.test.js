@@ -159,6 +159,34 @@ if [ "$2" = "ps" ] && [ "\${MOCK_RUNNING:-}" = "yes" ]; then printf 'already-run
     );
   });
 
+  it('starts and stops the isolated API monitoring stack', () => {
+    expect(run(['observe', 'start']).status).toBe(0);
+    expect(run(['observe', 'api', 'stop']).status).toBe(0);
+    expect(run(['observe', 'api', 'start']).status).toBe(0);
+    expect(run(['observe', 'logs']).status).toBe(0);
+    expect(run(['observe', 'stop']).status).toBe(0);
+
+    expect(calls()).toMatch(
+      /-p js-calc-observe-\d+ --profile observe up -d --build --wait --wait-timeout 120 observe-api observe-prometheus observe-grafana observe-alertmanager observe-receiver/,
+    );
+    expect(calls()).toMatch(/--profile observe stop observe-api\n/);
+    expect(calls()).toMatch(/--profile observe start observe-api\n/);
+    expect(calls()).toMatch(
+      /--profile observe logs --follow observe-receiver\n/,
+    );
+    expect(calls()).toMatch(
+      /--profile observe stop observe-api observe-prometheus observe-grafana observe-alertmanager observe-receiver/,
+    );
+    expect(calls()).not.toContain('stop prometheus grafana');
+  });
+
+  it('propagates monitoring startup failures without printing success URLs', () => {
+    const result = run(['observe', 'start'], { FAIL_DOCKER_MATCH: 'up -d' });
+
+    expect(result.status).toBe(7);
+    expect(result.stdout).not.toContain('Grafana:');
+  });
+
   it('requires a token before analysis or build', () => {
     const analysis = run(['analyze']);
     const build = run(['build']);

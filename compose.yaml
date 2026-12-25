@@ -94,9 +94,79 @@ services:
       PERF_DURATION: "${PERF_DURATION:-30s}"
     volumes:
       - ./tests/performance:/tests/performance:ro
+  observe-api:
+    profiles: ["observe"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      METRICS_ENABLED: "true"
+    ports:
+      - "127.0.0.1:13002:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/metrics').then(r => { if (!r.ok) process.exit(1); }).catch(() => process.exit(1))"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  observe-prometheus:
+    profiles: ["observe"]
+    image: prom/prometheus:v3.5.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+    ports:
+      - "127.0.0.1:19091:9090"
+    volumes:
+      - ./monitoring/observe/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/observe/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - observe-prometheus:/prometheus
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9090/-/ready >/dev/null && wget -qO- http://observe-alertmanager:9093/-/ready >/dev/null && wget -qO- http://observe-receiver:8080/health >/dev/null"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+  observe-grafana:
+    profiles: ["observe"]
+    image: grafana/grafana:12.1.0
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_BASIC_ENABLED: "false"
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    ports:
+      - "127.0.0.1:13003:3000"
+    volumes:
+      - ./monitoring/observe/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/observe/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health >/dev/null"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  observe-alertmanager:
+    profiles: ["observe"]
+    image: prom/alertmanager:v0.28.1
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+    ports:
+      - "127.0.0.1:19093:9093"
+    volumes:
+      - ./monitoring/observe/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - observe-alertmanager:/alertmanager
+  observe-receiver:
+    profiles: ["observe"]
+    image: node:24-bookworm-slim
+    command: ["node", "/monitoring/alert-receiver.mjs"]
+    volumes:
+      - ./monitoring/observe/alert-receiver.mjs:/monitoring/alert-receiver.mjs:ro
 
 volumes:
   perf-prometheus:
+  observe-prometheus:
+  observe-alertmanager:
   sonar-data:
   sonar-extensions:
   sonar-logs:
